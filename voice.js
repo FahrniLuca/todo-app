@@ -190,6 +190,7 @@ function showPreview(text) {
           <div class="cell"><span class="lbl">Datum</span><input type="date" id="pDue" value="${esc(p.due || '')}"></div>
           <div class="cell"><span class="lbl">Uhrzeit</span><input type="time" id="pTime" value="${esc(p.time || '')}"></div>
           <label class="cell"><span class="lbl">Wiederholen</span><select id="pRepeat">${repeatOptions(p.repeat)}</select>${CHEV}</label>
+          <div class="cell"><span class="lbl">Priorität</span><div class="seg seg-sm" id="pPrio">${[0, 1, 2, 3].map(l => `<button type="button" data-p="${l}" class="${(p.priority || 0) === l ? 'on' : ''}">${l ? '!'.repeat(l) : 'Keine'}</button>`).join('')}</div></div>
         </div>
         ${p.unknownSpace ? `<p class="footer-note warn">Bereich „${esc(p.unknownSpace)}“ gibt es nicht, darum ${TEMP_EMOJI} ${TEMP_NAME}.</p>` : ''}
         <p class="footer-note">„${esc(text)}“</p>
@@ -200,6 +201,8 @@ function showPreview(text) {
   const ta = $('#pTitle'); const autosize = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   autosize(); ta.oninput = autosize;
   $('#pSpace').onchange = e => { $('#pPage').innerHTML = pageOpts(e.target.value, null); };
+  let prioSel = p.priority || 0;
+  document.querySelectorAll('#pPrio [data-p]').forEach(bt => bt.onclick = () => { prioSel = +bt.dataset.p; document.querySelectorAll('#pPrio [data-p]').forEach(x => x.classList.toggle('on', x === bt)); });
   $('#pTime').onchange = e => { if (e.target.value && !$('#pDue').value) $('#pDue').value = today(); };
 
   // Countdown: läuft 5 s, jede Berührung der Vorschau stoppt ihn
@@ -220,7 +223,7 @@ function showPreview(text) {
     const title = $('#pTitle').value.trim();
     if (!title) { pause(); $('#pTitle').focus(); return; }
     const due = $('#pDue').value || null;
-    const r = createTask({ title, spaceId: $('#pSpace').value, pageId: $('#pPage').value || null, due, time: $('#pTime').value || null, repeat: repeatFromValue($('#pRepeat').value), priority: p.priority || 0 });
+    const r = createTask({ title, spaceId: $('#pSpace').value, pageId: $('#pPage').value || null, due, time: $('#pTime').value || null, repeat: repeatFromValue($('#pRepeat').value), priority: prioSel });
     showSaved(r);
   }
   $('#vSave').onclick = save;

@@ -4,7 +4,7 @@
    privaten GitHub-Repo (damit auch Claude Aufgaben eintragen kann).
    ========================================================================= */
 
-const APP_VERSION = '2.5';
+const APP_VERSION = '3.0';
 const HIDE_AFTER_MS = 5000;           // Erledigte verschwinden nach 5 s
 const TOMBSTONE_TTL = 60 * 864e5;     // Gelöschte Einträge nach 60 Tagen entfernen
 const DATA_KEY = 'todo.data', SET_KEY = 'todo.settings', UI_KEY = 'todo.ui', SYNC_KEY = 'todo.sync';
@@ -214,6 +214,7 @@ function renderHeader() {
   html += `<button class="chip add" data-action="new-space">＋ Bereich</button>`;
   $('#spaces').innerHTML = html;
   $('#pages').innerHTML = '';
+  renderSidebar(tasks);
 
   const TITLES = { prio: 'Priorisiert', home: 'Übersicht', today: 'Heute', planned: 'Geplant', all: 'Alle', done: 'Erledigt', inbox: 'Eingang' };
   let title = TITLES[ui.view] || 'Erinnerungen';
@@ -241,6 +242,40 @@ const SW_ICONS = {
   move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M10 14h6M13.5 11.5L16 14l-2.5 2.5"/></svg>',
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12a2 2 0 0 0 2 1.8h5a2 2 0 0 0 2-1.8l1-12M9.5 7V4.5h5V7"/></svg>'
 };
+/* ---------- Seitenleiste (Mac / breite Fenster) ---------- */
+const GEAR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+function renderSidebar(tasks) {
+  const sb = $('#sidebar'); if (!sb) return;
+  const td = today();
+  const live = tasks.filter(t => !isOrphan(t));
+  const open = live.filter(t => !t.done);
+  const n = {
+    today: open.filter(t => t.due && t.due <= td).length,
+    planned: open.filter(t => t.due).length,
+    all: open.length,
+    done: live.filter(t => t.done).length
+  };
+  const tile = (v, color, label) => `<button class="sb-tile ${ui.view === v ? 'active' : ''}" data-view="${v}">
+      <span class="tile-ic" style="background:${color}">${TILE_ICONS[v]}</span><span class="sb-n">${n[v]}</span><span class="sb-l">${label}</span></button>`;
+  let html = `<div class="sb-tiles">${tile('today', 'var(--blue)', 'Heute')}${tile('planned', 'var(--red)', 'Geplant')}${tile('all', '#636366', 'Alle')}${tile('done', 'var(--green)', 'Erledigt')}</div>
+    <button class="sb-item ${ui.view === 'home' ? 'active' : ''}" data-view="home"><span class="sb-em">${ICON_HOME}</span><span class="sb-name">Übersicht</span></button>`;
+  const prioN = open.filter(t => t.priority > 0).length;
+  if (prioN) html += `<button class="sb-item ${ui.view === 'prio' ? 'active' : ''}" data-view="prio"><span class="sb-em sb-prio">!</span><span class="sb-name">Priorisiert</span><span class="sb-c">${prioN}</span></button>`;
+  const orphans = tasks.filter(t => !t.done && isOrphan(t)).length;
+  if (orphans) html += `<button class="sb-item ${ui.view === 'inbox' ? 'active' : ''}" data-view="inbox"><span class="sb-em">📥</span><span class="sb-name">Eingang</span><span class="sb-c">${orphans}</span></button>`;
+  html += `<div class="sb-h">Meine Bereiche</div><div class="sb-spaces">`;
+  for (const sp of spaces()) {
+    const c = openCount(tasks.filter(t => t.spaceId === sp.id && !isOrphan(t)));
+    html += `<button class="sb-item ${ui.view === 'space' && ui.spaceId === sp.id ? 'active' : ''}" data-space="${esc(sp.id)}" draggable="true" title="Ziehen zum Sortieren">
+      <span class="sb-em">${esc(sp.emoji || '📁')}</span><span class="sb-name">${esc(sp.name)}</span><span class="sb-c">${c || ''}</span></button>`;
+  }
+  html += `</div><div class="sb-foot">
+      <button class="sb-link" data-action="new-space">＋ Bereich hinzufügen</button>
+      <button class="sb-link" data-action="settings">${GEAR_SVG}<span>Einstellungen</span></button>
+    </div>`;
+  sb.innerHTML = html;
+}
+
 function taskHTML(t, ctx) {
   const di = dueInfo(t);
   const meta = [];
@@ -264,7 +299,12 @@ function taskHTML(t, ctx) {
       <button class="task-body" data-edit="${id}">
         <div class="task-title">${t.priority ? `<span class="prio p${t.priority}">${'!'.repeat(t.priority)}</span> ` : ''}${esc(t.title)}</div>
         ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
-      </button>${cd}
+      </button>
+      <div class="hover-acts">
+        <button data-act="date" title="Datum">${SW_ICONS.date}</button>
+        <button data-act="move" title="Verschieben">${SW_ICONS.move}</button>
+        <button data-act="del" title="Löschen">${SW_ICONS.del}</button>
+      </div>${cd}
     </div></div>`;
 }
 function ctxLabel(t) {
@@ -321,7 +361,8 @@ function homeHTML(tasks) {
       <span class="row-n">${n || ''}</span>${CHEV}</button>`;
   }
   html += `<button class="row add" data-action="new-space"><span class="row-ic plus">＋</span><span class="row-main"><span class="row-t">Neuer Bereich</span></span></button></div>`;
-  if (spaces().length > 1) html += `<p class="footer-note">Zum Sortieren einen Bereich lange gedrückt halten und ziehen.</p>`;
+  const mouse = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (spaces().length > 1) html += `<p class="footer-note">${mouse ? 'Zum Sortieren die Bereiche in der Seitenleiste ziehen. Tastenkürzel: N = neue Aufgabe, Esc = schliessen, ⌘↩ = speichern.' : 'Zum Sortieren einen Bereich lange gedrückt halten und ziehen.'}</p>`;
   if (!spaces().length) html += `<p class="footer-note">Tipp: Tippe unten rechts aufs Mikrofon und diktiere zum Beispiel „Privat: Autoöl wechseln, morgen“.</p>`;
   html += `<p class="footer-note" style="text-align:center;margin-top:18px;color:var(--label-3)">Version ${APP_VERSION}</p>`;
   return html;
@@ -990,10 +1031,16 @@ function closeSwipe(instant) {
     mode = null;
   };
   list.addEventListener('touchend', end); list.addEventListener('touchcancel', end);
-  list.addEventListener('contextmenu', e => { if (e.target.closest('.task')) e.preventDefault(); });
+  let lastTouch = 0;
+  document.addEventListener('touchstart', () => { lastTouch = Date.now(); }, { passive: true, capture: true });
+  list.addEventListener('contextmenu', e => {
+    const r = e.target.closest('.task'); if (!r) return;
+    e.preventDefault();
+    if (Date.now() - lastTouch > 1000) contextMenu(r.dataset.id);   // Rechtsklick mit der Maus
+  });
   document.addEventListener('click', e => {
     if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); return; }
-    const act = e.target.closest('.sw-right button');
+    const act = e.target.closest('.sw-right button, .hover-acts button');
     if (act) { e.stopPropagation(); e.preventDefault(); const id = act.closest('.task').dataset.id; closeSwipe(); taskAction(act.dataset.act, id); return; }
     if (openSwipe && !e.target.closest('#sheet')) { closeSwipe(); e.stopPropagation(); e.preventDefault(); }
   }, true);
@@ -1012,9 +1059,67 @@ document.addEventListener('click', e => {
   else if (el.dataset.pagemenu) { const p = getPage(el.dataset.pagemenu); if (p) pageMenu(p); }
   else if (el.dataset.action === 'new-space') spaceSheet(null);
   else if (el.dataset.action === 'new-page') pageSheet(null);
+  else if (el.dataset.action === 'settings') settingsSheet();
   else if (el.dataset.action === 'toggle-done') { ui.showDone = !ui.showDone; saveUI(); render(); }
 });
 $('#menuBtn').onclick = titleMenu;
+
+/* ---------- Tastenkürzel (Mac) ----------
+   N = neue Aufgabe · Esc = schliessen · ⌘/Ctrl+Enter = speichern · ⌘/Ctrl+, = Einstellungen */
+const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+document.addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  const sheetOpen = !$('#sheetWrap').hidden, voiceOpen = !$('#voice').hidden;
+  if (e.key === 'Escape') {
+    if (voiceOpen) { closeVoice(true); e.preventDefault(); }
+    else if (sheetOpen) { closeSheet(); e.preventDefault(); }
+    else if (openSwipe) closeSwipe();
+    else if (document.activeElement === $('#addInput')) $('#addInput').blur();
+    return;
+  }
+  if (mod && e.key === 'Enter') {
+    const btn = sheetOpen ? $('#sheet #save') : voiceOpen ? ($('#vSave') || $('#vNext')) : null;
+    if (btn) { e.preventDefault(); btn.click(); }
+    return;
+  }
+  if (mod && e.key === ',') { e.preventDefault(); settingsSheet(); return; }
+  if (typing(document.activeElement) || sheetOpen || voiceOpen || mod || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') {
+    e.preventDefault();
+    if (ui.view === 'space' && ui.spaceId) focusAdd(addTarget.pageId); else openVoice('text');
+  }
+});
+
+/* Bereiche in der Seitenleiste mit der Maus sortieren */
+(function sidebarDrag() {
+  const sb = $('#sidebar'); let dragId = null;
+  sb.addEventListener('dragstart', e => {
+    const it = e.target.closest('.sb-item[data-space]'); if (!it) return;
+    dragId = it.dataset.space; it.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { }
+  });
+  sb.addEventListener('dragover', e => {
+    const it = e.target.closest('.sb-item[data-space]'); if (!dragId || !it) return;
+    e.preventDefault();
+    sb.querySelectorAll('.drop-before, .drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+    const r = it.getBoundingClientRect();
+    it.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+  });
+  sb.addEventListener('drop', e => {
+    const it = e.target.closest('.sb-item[data-space]'); if (!dragId || !it) return;
+    e.preventDefault();
+    const sp = spaces(), from = sp.findIndex(x => x.id === dragId);
+    let to = sp.findIndex(x => x.id === it.dataset.space);
+    if (it.classList.contains('drop-after')) to++;
+    if (from < to) to--;
+    if (from >= 0 && to >= 0 && from !== to) {
+      const [m] = sp.splice(from, 1); sp.splice(to, 0, m);
+      sp.forEach((x, k) => { if (x.order !== k) { x.order = k; touch(x); } });
+      commit();
+    }
+  });
+  sb.addEventListener('dragend', () => { dragId = null; sb.querySelectorAll('.dragging, .drop-before, .drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
+})();
 $('#syncBtn').onclick = settingsSheet;
 
 /* ---------- Eingabeleiste: tippen versteht Datum, Uhrzeit, Wiederholung ---------- */

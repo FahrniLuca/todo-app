@@ -17,6 +17,7 @@
 </head>
 <body>
 <div id="app" class="app">
+<div id="mainCol" class="main-col">
 <div id="scroller" class="scroller">
 <header class="top">
   <div class="topbar">
@@ -47,11 +48,14 @@
   </form>
 </footer>
 
-<button id="fab" class="fab" aria-label="Aufgabe diktieren" hidden>
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+<button id="fab" class="fab" aria-label="Neue Aufgabe" title="Neue Aufgabe (N)" hidden>
+  <svg class="ic-touch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+  <svg class="ic-mouse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
 </button>
 
 <div id="toast" class="toast" role="status" hidden></div>
+</div>
+<aside id="sidebar" class="sidebar" aria-label="Navigation"></aside>
 </div>
 
 <div id="voice" class="voice" role="dialog" aria-modal="true" aria-label="Diktieren" hidden></div>
